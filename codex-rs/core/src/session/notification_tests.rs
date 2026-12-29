@@ -71,17 +71,10 @@ async fn forwarded_mcp_progress_uses_the_parent_turn_while_history_is_busy() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn task_finish_preserves_notification_budget_and_queued_user_input() {
+async fn turn_completion_preserves_notification_budget_and_queued_user_input() {
     let (session, turn, _rx) = make_session_and_context_with_rx().await;
     session
-        .spawn_task(
-            Arc::clone(&turn),
-            Vec::new(),
-            NeverEndingTask {
-                kind: TaskKind::Regular,
-                listen_to_cancellation_token: false,
-            },
-        )
+        .spawn_uncooperative_turn(Arc::clone(&turn), Vec::new())
         .await;
     let text = "notification diagnostic line\n".repeat(500);
     let notification = |text| ResponseItem::CustomToolCallOutput {
@@ -111,7 +104,7 @@ async fn task_finish_preserves_notification_budget_and_queued_user_input() {
     let mut current = turn.initial_settings.as_ref().clone();
     Arc::make_mut(&mut current.model_info).truncation_policy =
         codex_protocol::openai_models::TruncationPolicyConfig::tokens(/*limit*/ 400);
-    turn.next_step_settings.store(Arc::new(current));
+    turn.set_next_step_settings_for_test(Arc::new(current));
 
     // Stall recording the first batch, then inject while finalization is in progress.
     let state = session.state.lock().await;
